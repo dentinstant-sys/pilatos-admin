@@ -15,7 +15,17 @@ export type OrderItem = {
 export type Order = {
   id: string;
   orderId: string;
-  cliente: { nombre: string; correo: string; direccion: string; ciudad: string };
+  cliente: {
+    nombre: string;
+    correo: string;
+    documentoTipo?: string;
+    documento?: string;
+    departamento?: string;
+    ciudad: string;
+    direccion: string;
+    direccionExtra?: string;
+  };
+  envio?: { id: string; nombre: string; dias: string; precio: number };
   items: OrderItem[];
   subtotal?: number;
   descuento?: number;

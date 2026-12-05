@@ -9,10 +9,9 @@ service cloud.firestore {
     }
 
     match /pedidos/{orderId} {
-      // Solo el servidor de la tienda (cuenta de SERVER_EMAIL, que debe ser un correo de isAdmin) crea pedidos, en estado Pendiente y con esta forma
-      allow create: if isAdmin()
-                    && request.resource.data.keys().hasOnly(
-                         ['orderId','cliente','items','subtotal','descuento','cupon','total','metodoPago','estado','boldUrl','boldLinkId','fechaCreacion','fechaTexto'])
+      // La tienda (sin sesión) solo puede CREAR pedidos nuevos en estado Pendiente y con esta forma exacta
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['orderId','cliente','items','subtotal','descuento','envio','cupon','total','metodoPago','estado','boldUrl','boldLinkId','fechaCreacion','fechaTexto'])
                     && request.resource.data.estado == 'Pendiente'
                     && request.resource.data.total is number
                     && request.resource.data.total > 0
@@ -26,12 +25,31 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Suscriptores y cupones de bienvenida: solo el servidor de la tienda y el admin
+    // Suscriptores: cualquiera puede inscribirse (crear su documento una sola vez); solo el admin los ve
     match /suscriptores/{correo} {
-      allow read, write: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['nombre','apellido','telefono','correo','codigo','creadoEn'])
+                    && request.resource.data.correo == correo
+                    && request.resource.data.creadoEn == request.time
+                    && request.resource.data.codigo.matches('PILATOS10-[A-Z0-9]{6}');
+      allow read, update, delete: if isAdmin();
     }
+
+    // Cupones de bienvenida (10 %, un solo uso). Se pueden consultar de uno en uno (para validar un código), no listar.
     match /cupones/{codigo} {
-      allow read, write: if isAdmin();
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['codigo','porcentaje','usado','creadoEn'])
+                    && request.resource.data.codigo == codigo
+                    && request.resource.data.codigo.matches('PILATOS10-[A-Z0-9]{6}')
+                    && request.resource.data.porcentaje == 10
+                    && request.resource.data.usado == false
+                    && request.resource.data.creadoEn == request.time;
+      // Marcar como usado solo se puede una vez (de false a true); el admin puede reactivarlo
+      allow update: if isAdmin()
+                    || (resource.data.usado == false
+                        && request.resource.data.usado == true
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usado','usadoEn','pedido']));
+      allow delete: if isAdmin();
     }
 
     // Productos agregados desde el admin: la tienda los lee sin sesión, solo el admin escribe

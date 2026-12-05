@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, type Timestamp } from "firebase/firestore";
+import { collection, deleteField, doc, onSnapshot, updateDoc, type Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 type Sub = { correo: string; nombre: string; apellido: string; telefono: string; codigo: string; creadoEn?: Timestamp };
@@ -58,6 +58,14 @@ export default function SuscriptoresPage() {
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${used.has(s.codigo) ? "bg-neutral-200 text-neutral-700" : "bg-emerald-100 text-emerald-800"}`}>
                     {used.has(s.codigo) ? "Usado" : "Disponible"}
                   </span>
+                  {used.has(s.codigo) && (
+                    <button
+                      onClick={() => updateDoc(doc(db, "cupones", s.codigo), { usado: false, usadoEn: deleteField(), pedido: deleteField() }).catch((e) => setError(e.message))}
+                      className="ml-3 text-xs underline"
+                    >
+                      Reactivar
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

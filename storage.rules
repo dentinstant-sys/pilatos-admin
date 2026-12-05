@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Cambia este correo por el del administrador (el mismo de firestore.rules)
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['tu-correo@ejemplo.com'];
+    }
+
+    // Fotos de productos: la tienda las muestra sin sesión; solo el admin sube o borra, y solo imágenes de hasta 5 MB
+    match /productos/{archivo} {
+      allow read: if true;
+      allow write: if isAdmin()
+                   && (request.method == 'delete'
+                       || (request.resource.size < 5 * 1024 * 1024
+                           && request.resource.contentType.matches('image/(jpeg|png|webp)')));
+    }
+  }
+}

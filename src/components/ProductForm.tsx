@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { uploadProductImage } from "@/lib/storage";
 import {
   COLOR_NAMES,
   DEFAULT_STOCK,
@@ -29,6 +30,8 @@ export function ProductForm({ existing }: { existing?: StoredProduct }) {
   const [v, setV] = useState<FormValues>(() => (existing ? valuesFrom(existing) : emptyValues()));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const set = <K extends keyof FormValues>(k: K, val: FormValues[K]) => setV((s) => ({ ...s, [k]: val }));
   const sizes = useMemo(() => splitList(v.sizes), [v.sizes]);
@@ -39,6 +42,36 @@ export function ProductForm({ existing }: { existing?: StoredProduct }) {
   const price = Number(v.price);
   const list = Number(v.listPrice);
   const discount = list > price && price > 0 ? Math.round((1 - price / list) * 100) : 0;
+
+  // Sube las fotos elegidas a Storage y agrega sus URLs a la lista de imágenes
+  const onFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (!files.length) return;
+    setUploadError(null);
+    const urls: string[] = [];
+    const problems: string[] = [];
+    for (const [i, f] of files.entries()) {
+      setUploading(`Subiendo ${i + 1} de ${files.length}…`);
+      try {
+        urls.push(await uploadProductImage(f));
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        problems.push(
+          code === "storage/unauthorized"
+            ? "Sin permiso para subir: publica las reglas de Storage (storage.rules) con tu correo de admin."
+            : err instanceof Error
+              ? err.message
+              : `${f.name}: no se pudo subir`,
+        );
+      }
+    }
+    setUploading(null);
+    if (urls.length) setV((s) => ({ ...s, images: [...splitList(s.images, /\n/), ...urls].join("\n") }));
+    if (problems.length) setUploadError([...new Set(problems)].join(" · "));
+  };
+
+  const removeImage = (url: string) => setV((s) => ({ ...s, images: splitList(s.images, /\n/).filter((u) => u !== url).join("\n") }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,14 +150,25 @@ export function ProductForm({ existing }: { existing?: StoredProduct }) {
         <section className="space-y-4 rounded-lg bg-white p-5 shadow-sm">
           <h2 className="font-semibold">Imágenes</h2>
           <div>
-            <label className={label} htmlFor="images">Una URL https por línea (la primera es la principal)</label>
+            <span className={label}>Subir desde tu dispositivo</span>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50">
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={onFiles} disabled={!!uploading} />
+              {uploading ?? "Elegir fotos (JPG, PNG o WebP)"}
+            </label>
+            {uploadError && <p role="alert" className="mt-2 text-sm text-red-600">{uploadError}</p>}
+          </div>
+          <div>
+            <label className={label} htmlFor="images">O pega las URLs https, una por línea (la primera es la principal)</label>
             <textarea id="images" rows={4} className={`${input} font-mono text-xs`} value={v.images} onChange={(e) => set("images", e.target.value)} placeholder="https://..." />
           </div>
           {images.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {images.map((u) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={u} src={u} alt="" className="h-24 w-20 rounded border border-neutral-200 object-cover" />
+                <div key={u} className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={u} alt="" className="h-24 w-20 rounded border border-neutral-200 object-cover" />
+                  <button type="button" onClick={() => removeImage(u)} aria-label="Quitar imagen" className="absolute -right-2 -top-2 h-5 w-5 rounded-full bg-black text-xs leading-5 text-white">×</button>
+                </div>
               ))}
             </div>
           )}

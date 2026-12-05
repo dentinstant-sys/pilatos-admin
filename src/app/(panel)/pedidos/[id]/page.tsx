@@ -41,8 +41,6 @@ function Detail({ order }: { order: Order }) {
     setMsg(null);
     try {
       await updateDoc(doc(db, "pedidos", order.id), { estado, notas, actualizadoEn: serverTimestamp() });
-      // Al pasar a Pagado se consume el cupón de bienvenida (si el pedido lo usó), igual que hace el webhook de Bold
-      if (estado === "Pagado" && order.cupon) await updateDoc(doc(db, "cupones", order.cupon), { usado: true, usadoEn: serverTimestamp(), pedido: order.id });
       setMsg("Cambios guardados");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "No se pudo guardar");
@@ -74,13 +72,16 @@ function Detail({ order }: { order: Order }) {
                 </li>
               ))}
             </ul>
-            {!!order.descuento && (
+            {(!!order.descuento || !!order.envio?.precio) && (
               <>
-                <p className="mt-3 flex justify-between border-t border-neutral-200 pt-3 text-sm"><span>Subtotal</span><span>{formatCOP(order.subtotal ?? order.total + order.descuento)}</span></p>
-                <p className="flex justify-between py-1 text-sm text-emerald-700"><span>Descuento{order.cupon ? ` (${order.cupon})` : ""}</span><span>-{formatCOP(order.descuento)}</span></p>
+                <p className="mt-3 flex justify-between border-t border-neutral-200 pt-3 text-sm"><span>Subtotal</span><span>{formatCOP(order.subtotal ?? order.total + (order.descuento ?? 0) - (order.envio?.precio ?? 0))}</span></p>
+                {!!order.descuento && (
+                  <p className="flex justify-between py-1 text-sm text-emerald-700"><span>Descuento{order.cupon ? ` (${order.cupon})` : ""}</span><span>-{formatCOP(order.descuento)}</span></p>
+                )}
+                {!!order.envio?.precio && <p className="flex justify-between py-1 text-sm"><span>Envío</span><span>{formatCOP(order.envio.precio)}</span></p>}
               </>
             )}
-            <p className={`flex justify-between pt-3 font-semibold ${order.descuento ? "" : "mt-3 border-t border-neutral-200"}`}>
+            <p className={`flex justify-between pt-3 font-semibold ${order.descuento || order.envio?.precio ? "" : "mt-3 border-t border-neutral-200"}`}>
               <span>Total</span>
               <span>{formatCOP(order.total)}</span>
             </p>
@@ -91,8 +92,17 @@ function Detail({ order }: { order: Order }) {
             <dl className="grid grid-cols-[110px_1fr] gap-y-2">
               <dt className="text-neutral-500">Nombre</dt><dd>{order.cliente.nombre}</dd>
               <dt className="text-neutral-500">Correo</dt><dd>{order.cliente.correo}</dd>
+              {order.cliente.documento && (
+                <><dt className="text-neutral-500">Documento</dt><dd>{order.cliente.documentoTipo} {order.cliente.documento}</dd></>
+              )}
               <dt className="text-neutral-500">Dirección</dt><dd>{order.cliente.direccion}</dd>
-              <dt className="text-neutral-500">Ciudad</dt><dd>{order.cliente.ciudad}</dd>
+              {order.cliente.direccionExtra && (
+                <><dt className="text-neutral-500">Adicional</dt><dd>{order.cliente.direccionExtra}</dd></>
+              )}
+              <dt className="text-neutral-500">Ciudad</dt><dd>{[order.cliente.ciudad, order.cliente.departamento].filter(Boolean).join(", ")}</dd>
+              {order.envio && (
+                <><dt className="text-neutral-500">Envío</dt><dd>{order.envio.nombre} · {order.envio.dias} · {order.envio.precio ? formatCOP(order.envio.precio) : "Gratis"}</dd></>
+              )}
               <dt className="text-neutral-500">Pago</dt><dd>{order.metodoPago}</dd>
             </dl>
           </div>

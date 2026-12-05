@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 
 // Config web de Firebase (proyecto pilatos-28). No es secreta: la protección real son las reglas de Firestore.
 // Las variables NEXT_PUBLIC_FIREBASE_* de .env.local, si existen, tienen prioridad.
@@ -16,6 +17,7 @@ const config = {
 const app = getApps().length ? getApp() : initializeApp(config);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+export const storage = getStorage(app);
 
 // Solo sirve para ocultar la interfaz; quien realmente protege los datos son las reglas de Firestore
 export const ADMIN_EMAILS = (process.env.NEXT_PUBLIC_ADMIN_EMAILS ?? "")
