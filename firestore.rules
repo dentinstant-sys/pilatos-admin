@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cambia este correo por el del administrador (el mismo que crees en Authentication)
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['tu-correo@ejemplo.com'];
+    }
+
+    match /pedidos/{orderId} {
+      // Solo el servidor de la tienda (cuenta de SERVER_EMAIL, que debe ser un correo de isAdmin) crea pedidos, en estado Pendiente y con esta forma
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly(
+                         ['orderId','cliente','items','subtotal','descuento','cupon','total','metodoPago','estado','boldUrl','boldLinkId','fechaCreacion','fechaTexto'])
+                    && request.resource.data.estado == 'Pendiente'
+                    && request.resource.data.total is number
+                    && request.resource.data.total > 0
+                    && request.resource.data.fechaCreacion == request.time
+                    && orderId == request.resource.data.orderId;
+
+      // Solo el admin lee y cambia el estado/notas; nadie borra
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado','notas','actualizadoEn','boldPaymentId']);
+      allow delete: if false;
+    }
+
+    // Suscriptores y cupones de bienvenida: solo el servidor de la tienda y el admin
+    match /suscriptores/{correo} {
+      allow read, write: if isAdmin();
+    }
+    match /cupones/{codigo} {
+      allow read, write: if isAdmin();
+    }
+
+    // Productos agregados desde el admin: la tienda los lee sin sesión, solo el admin escribe
+    match /productos/{slug} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
